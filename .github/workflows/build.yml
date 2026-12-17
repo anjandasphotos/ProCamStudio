@@ -1,0 +1,56 @@
+name: Build Windows App (.exe)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore ProCamStudio/ProCamStudio.csproj
+
+      - name: Build & Publish Standalone Windows x64 Executable
+        run: >
+          dotnet publish ProCamStudio/ProCamStudio.csproj
+          -c Release
+          -r win-x64
+          --self-contained true
+          -p:PublishSingleFile=true
+          -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:DebugType=none
+          -p:DebugSymbols=false
+          -o publish
+
+      - name: Package ZIP
+        shell: pwsh
+        run: |
+          Compress-Archive -Path publish\* -DestinationPath ProCamStudio-win-x64.zip -Force
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProCamStudio-win-x64
+          path: ProCamStudio-win-x64.zip
+          retention-days: 30
+
+      - name: Create GitHub Release on Tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ProCamStudio-win-x64.zip
+          generate_release_notes: true
