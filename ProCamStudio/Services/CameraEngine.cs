@@ -120,6 +120,8 @@ public class CameraEngine : IDisposable
             using var raw = new Mat();
             var fpsTimer = Stopwatch.StartNew();
             int fpsFrames = 0;
+            int analysisCounter = 0;
+            BitmapSource? cachedHistBmp = null;
             double measuredFps = ActualFps;
 
             while (!token.IsCancellationRequested)
@@ -176,13 +178,20 @@ public class CameraEngine : IDisposable
                     SnapshotSaved?.Invoke(saved);
                 }
 
-                // Build live histogram if enabled
-                BitmapSource? histBmp = null;
-                if (ispCopy.ShowHistogram)
+                // Throttle live histogram generation to every 3rd frame to keep CPU load low & FPS high
+                analysisCounter++;
+                BitmapSource? histBmp = cachedHistBmp;
+                if (ispCopy.ShowHistogram && (analysisCounter % 3 == 1 || cachedHistBmp is null))
                 {
                     using var histMat = _isp.BuildHistogramMat(displayFrame);
                     histBmp = histMat.ToBitmapSource();
                     histBmp.Freeze();
+                    cachedHistBmp = histBmp;
+                }
+                else if (!ispCopy.ShowHistogram)
+                {
+                    histBmp = null;
+                    cachedHistBmp = null;
                 }
 
                 var frameBmp = displayFrame.ToBitmapSource();

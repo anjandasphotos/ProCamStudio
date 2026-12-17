@@ -113,6 +113,7 @@ public class HardwareControlItem : INotifyPropertyChanged
             if (_value == value) return;
             _value = Math.Clamp(value, Min, Max);
             OnPropertyChanged();
+            OnPropertyChanged(nameof(DisplayValue));
             OnUserChanged?.Invoke(this);
         }
     }
@@ -132,13 +133,36 @@ public class HardwareControlItem : INotifyPropertyChanged
 
     public bool IsSliderEnabled => IsSupported && SupportsManual && !_isAuto;
 
-    public string RangeLabel => IsSupported ? $"{Min} .. {Max} (def {DefaultValue})" : "Not exposed by driver";
+    /// <summary>
+    /// Formats Exposure as shutter speed (e.g., 1/64 s) and White Balance in Kelvin (e.g., 4500 K).
+    /// </summary>
+    public string DisplayValue
+    {
+        get
+        {
+            if (!IsSupported) return "—";
+            if (Name == "Exposure")
+            {
+                double seconds = Math.Pow(2.0, Value);
+                string shutter = seconds < 1.0 ? $"1/{Math.Max(1, Math.Round(1.0 / seconds)):0}s" : $"{seconds:0.#}s";
+                return $"{shutter} ({Value})";
+            }
+            if (Name == "White Balance")
+            {
+                return $"{Value} K";
+            }
+            return Value.ToString();
+        }
+    }
+
+    public string RangeLabel => IsSupported ? $"{Min} .. {Max}  •  def {DefaultValue}" : "Not exposed by driver";
 
     public void SetSilent(int value, bool isAuto)
     {
         _value = IsSupported ? Math.Clamp(value, Min, Max) : value;
         _isAuto = isAuto;
         OnPropertyChanged(nameof(Value));
+        OnPropertyChanged(nameof(DisplayValue));
         OnPropertyChanged(nameof(IsAuto));
         OnPropertyChanged(nameof(IsSliderEnabled));
     }
@@ -154,21 +178,21 @@ public class IspSettings
     // Geometry
     public bool MirrorHorizontal { get; set; } = true;
     public bool FlipVertical { get; set; }
-    public int RotationDegrees { get; set; } // 0, 90, 180, 270
+    public int RotationDegrees { get; set; }
     public double DigitalZoom { get; set; } = 1.0;
 
     // Color & Tone
     public ColorPreset Preset { get; set; } = ColorPreset.Natural;
-    public double Brightness { get; set; } // -100 to +100
-    public double Contrast { get; set; } = 1.0; // 0.5 to 2.0
-    public double Saturation { get; set; } = 1.0; // 0.0 to 2.5
-    public double Warmth { get; set; } // -50 to +50
-    public double Gamma { get; set; } = 1.0; // 0.4 to 2.5
+    public double Brightness { get; set; }
+    public double Contrast { get; set; } = 1.0;
+    public double Saturation { get; set; } = 1.0;
+    public double Warmth { get; set; }
+    public double Gamma { get; set; } = 1.0;
 
     // Enhancement / Restoration
-    public double TemporalDenoise { get; set; } // 0.0 (off) to 0.85 (strong low-light blend)
-    public double SpatialDenoise { get; set; } // 0 to 10
-    public double Sharpness { get; set; } // 0.0 to 2.0
+    public double TemporalDenoise { get; set; }
+    public double SpatialDenoise { get; set; }
+    public double Sharpness { get; set; }
     public bool ClaheEnabled { get; set; }
     public double ClaheClipLimit { get; set; } = 2.0;
 
@@ -186,7 +210,7 @@ public class IspSettings
     // Motion Detection
     public bool MotionDetectionEnabled { get; set; }
     public bool MotionAutoSnapshot { get; set; }
-    public double MotionThreshold { get; set; } = 3.5; // % of pixels changed
+    public double MotionThreshold { get; set; } = 3.5;
 
     // Watermark
     public bool BurnTimestamp { get; set; }
@@ -213,6 +237,7 @@ public class AppSettings
 {
     public string LastCameraName { get; set; } = string.Empty;
     public string LastFormatKey { get; set; } = string.Empty;
+    public bool HideUnsupportedControls { get; set; } = true;
     public IspSettings Isp { get; set; } = new();
     public CaptureSettings Capture { get; set; } = new();
     public Dictionary<string, IspSettings> Presets { get; set; } = new();

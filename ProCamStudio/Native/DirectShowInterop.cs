@@ -806,8 +806,20 @@ public class DirectShowCameraService
             .ToList();
     }
 
+    private static readonly Dictionary<Guid, string> KnownSubTypes = new()
+    {
+        [new Guid("e436eb7d-524f-11ce-9f53-0020af0ba770")] = "RGB24",
+        [new Guid("e436eb7e-524f-11ce-9f53-0020af0ba770")] = "RGB32",
+        [new Guid("e436eb7c-524f-11ce-9f53-0020af0ba770")] = "RGB555",
+        [new Guid("e436eb7b-524f-11ce-9f53-0020af0ba770")] = "RGB565",
+        [new Guid("773c9ac0-3274-11d0-b724-00aa006c1a01")] = "ARGB32"
+    };
+
     private static string DecodeFourCC(Guid subType, uint compression)
     {
+        if (KnownSubTypes.TryGetValue(subType, out string? known))
+            return known;
+
         byte[] g = subType.ToByteArray();
         // DirectShow MEDIASUBTYPE_xxxx uses FourCC in first 4 bytes when trailing bytes match standard GUID base
         bool isStandard =
