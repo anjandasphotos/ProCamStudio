@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private readonly CameraEngine _engine = new();
     private AppSettings _settings = new();
     private List<CameraDeviceInfo> _devices = new();
+    private List<HardwareControlItem> _allHardwareControls = new();
     private ObservableCollection<HardwareControlItem> _hardwareControls = new();
 
     private bool _isInitializing = true;
@@ -56,6 +57,7 @@ public partial class MainWindow : Window
     private void Window_Loaded(object sender, RoutedEventArgs e)
     {
         _settings = SettingsService.Load();
+        HideLockedBtn.IsChecked = _settings.HideUnsupportedControls;
         ApplySettingsToUi(_settings.Isp, _settings.Capture);
         RefreshSavedPresetsList();
         _isInitializing = false;
@@ -122,8 +124,7 @@ public partial class MainWindow : Window
 
     private void LoadHardwareControls(int deviceIndex)
     {
-        _hardwareControls.Clear();
-        var items = _dshow.QueryHardwareControls(deviceIndex, item =>
+        _allHardwareControls = _dshow.QueryHardwareControls(deviceIndex, item =>
         {
             bool ok = _dshow.ApplyHardwareControl(deviceIndex, item);
             if (!ok)
@@ -132,14 +133,21 @@ public partial class MainWindow : Window
             }
         });
 
+        RefreshHardwareControlsView();
+    }
+
+    private void RefreshHardwareControlsView()
+    {
+        _hardwareControls.Clear();
+        bool hideLocked = HideLockedBtn?.IsChecked == true;
         int supportedCount = 0;
-        foreach (var item in items)
+        foreach (var item in _allHardwareControls)
         {
             if (item.IsSupported) supportedCount++;
-            _hardwareControls.Add(item);
+            if (!hideLocked || item.IsSupported)
+                _hardwareControls.Add(item);
         }
-
-        HardwareSummaryText.Text = $"{supportedCount} of {items.Count} UVC controls unlocked";
+        HardwareSummaryText.Text = $"{supportedCount} of {_allHardwareControls.Count} UVC controls unlocked";
     }
 
     private void OnFrameReady(System.Windows.Media.Imaging.BitmapSource frame, System.Windows.Media.Imaging.BitmapSource? hist, FrameStats stats)
@@ -330,14 +338,80 @@ public partial class MainWindow : Window
     {
         if (CameraComboBox.SelectedItem is CameraDeviceInfo device)
         {
-            _dshow.ResetAllHardwareControls(device.Index, _hardwareControls);
+            _dshow.ResetAllHardwareControls(device.Index, _allHardwareControls);
             StatusText.Text = "Hardware controls reset to firmware defaults.";
         }
+    }
+
+
+    private void HideLocked_Changed(object sender, RoutedEventArgs e)
+    {
+        if (_isInitializing) return;
+        _settings.HideUnsupportedControls = HideLockedBtn.IsChecked == true;
+        RefreshHardwareControlsView();
+    }
+
+    private void SetHardwareValue(string name, int value, bool isAuto = false)
+    {
+        var item = _allHardwareControls.FirstOrDefault(c => c.IsSupported && c.Name == name);
+        if (item is null) return;
+        item.IsAuto = isAuto;
+        if (!isAuto) item.Value = value;
+    }
+
+    private void QuickProfileIndoor_Click(object sender, RoutedEventArgs e)
+    {
+        SetHardwareValue("Exposure", -5, isAuto: false); // 1/32s -> prevents 8 FPS indoor drop!
+        SetHardwareValue("White Balance", 4500, isAuto: true);
+        _settings.Isp.Preset = ColorPreset.Natural;
+        _settings.Isp.Gamma = 1.30;
+        _settings.Isp.TemporalDenoise = 0.35;
+        _settings.Isp.SpatialDenoise = 0;
+        _settings.Isp.Sharpness = 0.4;
+        _settings.Isp.ClaheEnabled = true;
+        _settings.Isp.ClaheClipLimit = 1.5;
+        ApplySettingsToUi(_settings.Isp, _settings.Capture);
+        _engine.CurrentIsp = _settings.Isp;
+        StatusText.Text = "Applied 'Indoor 30 FPS' profile (Exposure locked to 1/32s).";
+    }
+
+    private void QuickProfileStudio_Click(object sender, RoutedEventArgs e)
+    {
+        SetHardwareValue("Exposure", -5, isAuto: true);
+        SetHardwareValue("White Balance", 4800, isAuto: false);
+        _settings.Isp.Preset = ColorPreset.Natural;
+        _settings.Isp.Brightness = 4;
+        _settings.Isp.Contrast = 1.08;
+        _settings.Isp.Saturation = 1.08;
+        _settings.Isp.Gamma = 1.12;
+        _settings.Isp.TemporalDenoise = 0.20;
+        _settings.Isp.Sharpness = 0.6;
+        _settings.Isp.ClaheEnabled = false;
+        ApplySettingsToUi(_settings.Isp, _settings.Capture);
+        _engine.CurrentIsp = _settings.Isp;
+        StatusText.Text = "Applied 'Studio Call' profile (4800 K, crisp sharpness).";
+    }
+
+    private void QuickProfileLowLight_Click(object sender, RoutedEventArgs e)
+    {
+        SetHardwareValue("Exposure", -4, isAuto: false); // 1/16s bright exposure
+        _settings.Isp.Preset = ColorPreset.Natural;
+        _settings.Isp.Brightness = 10;
+        _settings.Isp.Gamma = 1.40;
+        _settings.Isp.TemporalDenoise = 0.55;
+        _settings.Isp.SpatialDenoise = 0;
+        _settings.Isp.Sharpness = 0.3;
+        _settings.Isp.ClaheEnabled = true;
+        _settings.Isp.ClaheClipLimit = 2.0;
+        ApplySettingsToUi(_settings.Isp, _settings.Capture);
+        _engine.CurrentIsp = _settings.Isp;
+        StatusText.Text = "Applied 'Low-Light' profile (1/16s + heavy temporal denoise).";
     }
 
     private void ResetIsp_Click(object sender, RoutedEventArgs e)
     {
         _settings.Isp = new IspSettings();
+        HideLockedBtn.IsChecked = _settings.HideUnsupportedControls;
         ApplySettingsToUi(_settings.Isp, _settings.Capture);
         _engine.CurrentIsp = _settings.Isp;
         StatusText.Text = "ISP adjustments reset.";
@@ -350,7 +424,7 @@ public partial class MainWindow : Window
             StatusText.Text = "No camera selected.";
             return;
         }
-        string report = _dshow.BuildHardwareReport(device, _hardwareControls);
+        string report = _dshow.BuildHardwareReport(device, _allHardwareControls);
         var win = new DiagnosticsWindow(report) { Owner = this };
         win.ShowDialog();
     }
@@ -508,7 +582,8 @@ public partial class MainWindow : Window
         if (SavedPresetsComboBox.SelectedItem is string name && _settings.Presets.TryGetValue(name, out var preset))
         {
             _settings.Isp = preset.Clone();
-            ApplySettingsToUi(_settings.Isp, _settings.Capture);
+            HideLockedBtn.IsChecked = _settings.HideUnsupportedControls;
+        ApplySettingsToUi(_settings.Isp, _settings.Capture);
             _engine.CurrentIsp = _settings.Isp;
             StatusText.Text = $"Loaded preset '{name}'.";
         }
