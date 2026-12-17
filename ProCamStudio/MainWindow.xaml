@@ -1,0 +1,446 @@
+<Window x:Class="ProCamStudio.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ProCam Studio — Hardware Camera Console"
+        Width="1360" Height="820"
+        MinWidth="1020" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BgBase}"
+        KeyDown="Window_KeyDown"
+        Loaded="Window_Loaded"
+        Closing="Window_Closing">
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis"/>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- TOP STUDIO TOOLBAR -->
+        <Border Grid.Row="0" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1" Padding="14,10">
+            <DockPanel LastChildFill="False">
+                <!-- Branding -->
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" Margin="0,0,18,0">
+                    <Border Width="28" Height="28" CornerRadius="7" Background="{StaticResource AccentBlue}" Margin="0,0,9,0">
+                        <TextBlock Text="◉" Foreground="White" FontSize="15" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="ProCam Studio" FontSize="14.5" FontWeight="Bold"/>
+                        <TextBlock Text="UVC + ISP" FontSize="9.5" Foreground="{StaticResource AccentCyan}" FontWeight="SemiBold"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Camera Selector -->
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" Margin="0,0,10,0">
+                    <TextBlock Text="Camera" Foreground="{StaticResource TextSecondary}" FontSize="11.5" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="CameraComboBox" Width="210" SelectionChanged="CameraComboBox_SelectionChanged"/>
+                    <Button Content="↻" ToolTip="Refresh cameras" Style="{StaticResource StudioButton}" Padding="9,5" Margin="5,0,0,0" Click="RefreshCameras_Click"/>
+                </StackPanel>
+
+                <!-- Format Selector -->
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" Margin="0,0,12,0">
+                    <TextBlock Text="Format" Foreground="{StaticResource TextSecondary}" FontSize="11.5" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="FormatComboBox" Width="220" SelectionChanged="FormatComboBox_SelectionChanged"/>
+                </StackPanel>
+
+                <!-- Right Toolbar Actions -->
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <ToggleButton x:Name="SplitToggleBtn" Content="Split RAW/ISP" Style="{StaticResource StudioToggle}" Margin="0,0,6,0" Checked="SplitToggle_Changed" Unchecked="SplitToggle_Changed"/>
+                    <Button Content="Hardware Report" Style="{StaticResource StudioButton}" Margin="0,0,6,0" Click="HardwareReport_Click"/>
+                    <Button Content="Open Folder" Style="{StaticResource StudioButton}" Margin="0,0,6,0" Click="OpenFolder_Click"/>
+                    <ToggleButton x:Name="InspectorToggleBtn" Content="Inspector" IsChecked="True" Style="{StaticResource StudioToggle}" Checked="InspectorToggle_Changed" Unchecked="InspectorToggle_Changed"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <!-- MAIN WORKSPACE -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="InspectorColumn" Width="360"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- CENTER VIEWFINDER -->
+            <Grid Grid.Column="0" Background="#07080B">
+                <!-- Live Image -->
+                <Image x:Name="PreviewImage" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality"/>
+
+                <!-- Empty / Loading Overlay -->
+                <TextBlock x:Name="NoCameraText"
+                           Text="Detecting cameras..."
+                           Foreground="{StaticResource TextSecondary}"
+                           FontSize="15"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Visibility="Visible"/>
+
+                <!-- Top-Left Live HUD Badges -->
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Top" HorizontalAlignment="Left" Margin="14">
+                    <Border Background="#CC11141C" BorderBrush="#334055" BorderThickness="1" CornerRadius="6" Padding="9,4" Margin="0,0,8,0">
+                        <TextBlock x:Name="SpecBadgeText" Text="-- × --  •  -- FPS" FontSize="11.5" FontFamily="Consolas" Foreground="#E2E8F0"/>
+                    </Border>
+                    <Border Background="#CC11141C" BorderBrush="#334055" BorderThickness="1" CornerRadius="6" Padding="9,4" Margin="0,0,8,0">
+                        <TextBlock x:Name="SharpnessBadgeText" Text="Sharp: --" FontSize="11.5" FontFamily="Consolas" Foreground="{StaticResource AccentCyan}"/>
+                    </Border>
+                    <Border x:Name="MotionBadge" Background="#CC7F1D1D" BorderBrush="#EF4444" BorderThickness="1" CornerRadius="6" Padding="9,4" Margin="0,0,8,0" Visibility="Collapsed">
+                        <TextBlock x:Name="MotionBadgeText" Text="MOTION" FontSize="11" FontWeight="Bold" Foreground="White"/>
+                    </Border>
+                    <Border x:Name="RecBadge" Background="#E6DC2626" CornerRadius="6" Padding="9,4" Visibility="Collapsed">
+                        <TextBlock x:Name="RecBadgeText" Text="● REC 00:00" FontSize="11.5" FontFamily="Consolas" FontWeight="Bold" Foreground="White"/>
+                    </Border>
+                </StackPanel>
+
+                <!-- Top-Right Live RGB Histogram -->
+                <Border x:Name="HistogramBorder"
+                        VerticalAlignment="Top" HorizontalAlignment="Right"
+                        Margin="14" CornerRadius="7" Background="#BB0F1218"
+                        BorderBrush="#334055" BorderThickness="1" Padding="4"
+                        Visibility="Visible">
+                    <StackPanel>
+                        <TextBlock Text="RGB HISTOGRAM" FontSize="9" FontWeight="Bold" Foreground="{StaticResource TextSecondary}" Margin="4,0,0,2"/>
+                        <Image x:Name="HistogramImage" Width="210" Height="88" Stretch="Fill"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- Countdown Overlay -->
+                <Border x:Name="CountdownOverlay"
+                        Background="#AA000000"
+                        CornerRadius="24"
+                        Padding="38,20"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Visibility="Collapsed">
+                    <TextBlock x:Name="CountdownText" Text="3" FontSize="78" FontWeight="Bold" Foreground="White"/>
+                </Border>
+
+                <!-- Bottom Floating Shutter & Capture Action Bar -->
+                <Border VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,18"
+                        Background="#DD141821" BorderBrush="#333C4F" BorderThickness="1" CornerRadius="30" Padding="14,8">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="TimerShotBtn" Content="⏱ Timer" Style="{StaticResource StudioButton}" Margin="0,0,8,0" Click="TimerShot_Click" ToolTip="Self-timer snapshot"/>
+                        <Button x:Name="BurstShotBtn" Content="⇶ Burst" Style="{StaticResource StudioButton}" Margin="0,0,12,0" Click="BurstShot_Click" ToolTip="Rapid burst capture"/>
+
+                        <!-- Primary Shutter Button -->
+                        <Button x:Name="ShutterBtn" Width="54" Height="54" Margin="0,0,12,0" Cursor="Hand" Click="Shutter_Click" ToolTip="Take Photo (Space)">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Grid>
+                                        <Ellipse Fill="#22FFFFFF" Stroke="White" StrokeThickness="3"/>
+                                        <Ellipse x:Name="InnerDot" Width="40" Height="40" Fill="White"/>
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="InnerDot" Property="Fill" Value="#DBEAFE"/>
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="InnerDot" Property="Width" Value="34"/>
+                                            <Setter TargetName="InnerDot" Property="Height" Value="34"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+
+                        <!-- Video Record Button -->
+                        <Button x:Name="RecordBtn" Width="48" Height="48" Margin="0,0,12,0" Cursor="Hand" Click="Record_Click" ToolTip="Start / Stop Video (R)">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Grid>
+                                        <Ellipse Fill="#22EF4444" Stroke="#EF4444" StrokeThickness="2.5"/>
+                                        <Ellipse x:Name="RecDot" Width="22" Height="22" Fill="#EF4444"/>
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="RecDot" Property="Fill" Value="#F87171"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+
+                        <Button x:Name="StackShotBtn" Content="✦ Low-Light Stack" Style="{StaticResource StudioButton}" Margin="0,0,8,0" Click="StackShot_Click" ToolTip="Averages multiple raw frames for clean low-light photos"/>
+                        <ToggleButton x:Name="TimeLapseBtn" Content="⏲ Lapse" Style="{StaticResource StudioToggle}" Checked="TimeLapse_Toggled" Unchecked="TimeLapse_Toggled" ToolTip="Auto interval time-lapse"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+
+            <!-- RIGHT PRO INSPECTOR PANEL -->
+            <Border Grid.Column="1" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1,0,0,0">
+                <TabControl>
+                    <!-- TAB 1: HARDWARE UVC CONTROLS -->
+                    <TabItem Header="Hardware">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <Border Grid.Row="0" Padding="14,10" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,0,0,1">
+                                <DockPanel>
+                                    <StackPanel DockPanel.Dock="Left">
+                                        <TextBlock Text="Direct UVC Firmware Controls" FontSize="12.5" FontWeight="Bold"/>
+                                        <TextBlock x:Name="HardwareSummaryText" Text="Scanning driver..." FontSize="11" Foreground="{StaticResource TextSecondary}"/>
+                                    </StackPanel>
+                                    <Button Content="Reset Defaults" DockPanel.Dock="Right" Style="{StaticResource StudioButton}" Padding="9,5" Click="ResetHardware_Click"/>
+                                </DockPanel>
+                            </Border>
+
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="14,8">
+                                <ItemsControl x:Name="HardwareControlsList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{StaticResource BgElevated}" CornerRadius="7" Padding="10,8" Margin="0,0,0,8" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="1">
+                                                <StackPanel>
+                                                    <DockPanel Margin="0,0,0,4">
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="12"/>
+                                                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                                                            <TextBlock Text="{Binding Value}" FontFamily="Consolas" FontSize="11.5" Foreground="{StaticResource AccentCyan}" Margin="0,0,8,0"
+                                                                       Visibility="{Binding IsSupported, Converter={StaticResource BoolToVis}}"/>
+                                                            <ToggleButton Content="AUTO"
+                                                                          Style="{StaticResource StudioToggle}"
+                                                                          FontSize="9.5" Padding="6,2"
+                                                                          IsChecked="{Binding IsAuto, Mode=TwoWay}"
+                                                                          IsEnabled="{Binding SupportsAuto}"
+                                                                          Visibility="{Binding IsSupported, Converter={StaticResource BoolToVis}}"/>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                    <Slider Minimum="{Binding Min}"
+                                                            Maximum="{Binding Max}"
+                                                            TickFrequency="{Binding Step}"
+                                                            IsSnapToTickEnabled="True"
+                                                            Value="{Binding Value, Mode=TwoWay}"
+                                                            IsEnabled="{Binding IsSliderEnabled}"
+                                                            Visibility="{Binding IsSupported, Converter={StaticResource BoolToVis}}"/>
+                                                    <TextBlock Text="{Binding RangeLabel}" FontSize="10" Foreground="{StaticResource TextSecondary}"/>
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Grid>
+                    </TabItem>
+
+                    <!-- TAB 2: SOFTWARE ISP & COLOR -->
+                    <TabItem Header="Image / ISP">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,6">
+                            <StackPanel>
+                                <TextBlock Text="COLOR PRESET" Style="{StaticResource SectionLabel}"/>
+                                <ComboBox x:Name="PresetComboBox" SelectionChanged="PresetComboBox_SelectionChanged" Margin="0,0,0,6"/>
+
+                                <TextBlock Text="LOW-LIGHT &amp; RESTORATION" Style="{StaticResource SectionLabel}"/>
+                                <DockPanel>
+                                    <TextBlock Text="Temporal Denoise (Frame Avg)" FontSize="12"/>
+                                    <TextBlock x:Name="ValTemporal" Text="0.00" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="TemporalDenoiseSlider" Minimum="0" Maximum="0.85" TickFrequency="0.05" ValueChanged="IspSlider_Changed"/>
+
+                                <DockPanel Margin="0,6,0,0">
+                                    <TextBlock Text="Spatial Denoise" FontSize="12"/>
+                                    <TextBlock x:Name="ValSpatial" Text="0" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="SpatialDenoiseSlider" Minimum="0" Maximum="9" TickFrequency="1" IsSnapToTickEnabled="True" ValueChanged="IspSlider_Changed"/>
+
+                                <DockPanel Margin="0,6,0,0">
+                                    <TextBlock Text="Sharpness (Unsharp Mask)" FontSize="12"/>
+                                    <TextBlock x:Name="ValSharpness" Text="0.0" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="SharpnessSlider" Minimum="0" Maximum="2.0" TickFrequency="0.1" ValueChanged="IspSlider_Changed"/>
+
+                                <CheckBox x:Name="ClaheCheck" Content="CLAHE Shadow Recovery (Backlit Boost)" Margin="0,8,0,2" Checked="IspToggle_Changed" Unchecked="IspToggle_Changed"/>
+                                <DockPanel>
+                                    <TextBlock Text="CLAHE Strength" FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
+                                    <TextBlock x:Name="ValClahe" Text="2.0" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="ClaheSlider" Minimum="0.5" Maximum="5.0" Value="2.0" TickFrequency="0.25" ValueChanged="IspSlider_Changed"/>
+
+                                <TextBlock Text="TONE &amp; COLOR GRADING" Style="{StaticResource SectionLabel}"/>
+                                <DockPanel>
+                                    <TextBlock Text="Brightness" FontSize="12"/>
+                                    <TextBlock x:Name="ValBrightness" Text="0" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="BrightnessSlider" Minimum="-80" Maximum="80" Value="0" ValueChanged="IspSlider_Changed"/>
+
+                                <DockPanel Margin="0,5,0,0">
+                                    <TextBlock Text="Contrast" FontSize="12"/>
+                                    <TextBlock x:Name="ValContrast" Text="1.00" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="ContrastSlider" Minimum="0.5" Maximum="2.0" Value="1.0" ValueChanged="IspSlider_Changed"/>
+
+                                <DockPanel Margin="0,5,0,0">
+                                    <TextBlock Text="Saturation" FontSize="12"/>
+                                    <TextBlock x:Name="ValSaturation" Text="1.00" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="SaturationSlider" Minimum="0.0" Maximum="2.2" Value="1.0" ValueChanged="IspSlider_Changed"/>
+
+                                <DockPanel Margin="0,5,0,0">
+                                    <TextBlock Text="Warmth (Cool ↔ Warm)" FontSize="12"/>
+                                    <TextBlock x:Name="ValWarmth" Text="0" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="WarmthSlider" Minimum="-45" Maximum="45" Value="0" ValueChanged="IspSlider_Changed"/>
+
+                                <DockPanel Margin="0,5,0,0">
+                                    <TextBlock Text="Gamma" FontSize="12"/>
+                                    <TextBlock x:Name="ValGamma" Text="1.00" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="GammaSlider" Minimum="0.5" Maximum="2.2" Value="1.0" ValueChanged="IspSlider_Changed"/>
+
+                                <TextBlock Text="GEOMETRY &amp; DIGITAL ZOOM" Style="{StaticResource SectionLabel}"/>
+                                <DockPanel>
+                                    <TextBlock Text="Digital Zoom" FontSize="12"/>
+                                    <TextBlock x:Name="ValZoom" Text="1.0x" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="ZoomSlider" Minimum="1.0" Maximum="4.0" Value="1.0" TickFrequency="0.1" ValueChanged="IspSlider_Changed"/>
+
+                                <WrapPanel Margin="0,8,0,4">
+                                    <CheckBox x:Name="MirrorCheck" Content="Mirror (H)" IsChecked="True" Margin="0,0,14,0" Checked="IspToggle_Changed" Unchecked="IspToggle_Changed"/>
+                                    <CheckBox x:Name="FlipVCheck" Content="Flip (V)" Margin="0,0,14,0" Checked="IspToggle_Changed" Unchecked="IspToggle_Changed"/>
+                                </WrapPanel>
+                                <DockPanel Margin="0,4,0,8">
+                                    <TextBlock Text="Rotation" FontSize="12" Margin="0,0,10,0"/>
+                                    <ComboBox x:Name="RotationComboBox" SelectionChanged="RotationComboBox_SelectionChanged">
+                                        <ComboBoxItem Content="0°" IsSelected="True"/>
+                                        <ComboBoxItem Content="90°"/>
+                                        <ComboBoxItem Content="180°"/>
+                                        <ComboBoxItem Content="270°"/>
+                                    </ComboBox>
+                                </DockPanel>
+
+                                <Button Content="Reset All ISP Adjustments" Style="{StaticResource StudioButton}" Margin="0,6,0,12" Click="ResetIsp_Click"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- TAB 3: PRO VIEWFINDER TOOLS -->
+                    <TabItem Header="Tools">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,6">
+                            <StackPanel>
+                                <TextBlock Text="COMPOSITION OVERLAYS" Style="{StaticResource SectionLabel}"/>
+                                <TextBlock Text="Grid Overlay" FontSize="12" Margin="0,0,0,4"/>
+                                <ComboBox x:Name="GridComboBox" SelectionChanged="OverlayCombo_Changed" Margin="0,0,0,8"/>
+
+                                <TextBlock Text="Aspect Ratio Guide" FontSize="12" Margin="0,0,0,4"/>
+                                <ComboBox x:Name="AspectComboBox" SelectionChanged="OverlayCombo_Changed" Margin="0,0,0,6"/>
+
+                                <CheckBox x:Name="HistogramCheck" Content="Show Live RGB Histogram" IsChecked="True" Checked="IspToggle_Changed" Unchecked="IspToggle_Changed"/>
+
+                                <TextBlock Text="FOCUS &amp; EXPOSURE ASSIST" Style="{StaticResource SectionLabel}"/>
+                                <CheckBox x:Name="FocusPeakingCheck" Content="Focus Peaking (Edge Highlight)" Checked="IspToggle_Changed" Unchecked="IspToggle_Changed"/>
+                                <DockPanel Margin="0,4,0,2">
+                                    <TextBlock Text="Peaking Color" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,0,10,0"/>
+                                    <ComboBox x:Name="PeakingColorComboBox" SelectionChanged="OverlayCombo_Changed"/>
+                                </DockPanel>
+                                <DockPanel Margin="0,4,0,0">
+                                    <TextBlock Text="Peaking Sensitivity" FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
+                                    <TextBlock x:Name="ValPeaking" Text="40" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="PeakingSensitivitySlider" Minimum="10" Maximum="75" Value="40" ValueChanged="IspSlider_Changed"/>
+
+                                <CheckBox x:Name="ZebraCheck" Content="Zebra Stripes (Overexposure)" Margin="0,10,0,2" Checked="IspToggle_Changed" Unchecked="IspToggle_Changed"/>
+                                <DockPanel>
+                                    <TextBlock Text="Highlight Threshold" FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
+                                    <TextBlock x:Name="ValZebra" Text="240" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="ZebraSlider" Minimum="190" Maximum="254" Value="240" IsSnapToTickEnabled="True" ValueChanged="IspSlider_Changed"/>
+
+                                <TextBlock Text="MOTION DETECTION" Style="{StaticResource SectionLabel}"/>
+                                <CheckBox x:Name="MotionCheck" Content="Enable Motion Alert" Checked="IspToggle_Changed" Unchecked="IspToggle_Changed"/>
+                                <CheckBox x:Name="MotionAutoSnapCheck" Content="Auto-Snapshot on Motion (3s cooldown)" Checked="IspToggle_Changed" Unchecked="IspToggle_Changed"/>
+                                <DockPanel Margin="0,4,0,0">
+                                    <TextBlock Text="Sensitivity (% frame changed)" FontSize="11.5" Foreground="{StaticResource TextSecondary}"/>
+                                    <TextBlock x:Name="ValMotionThresh" Text="3.5%" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="MotionThreshSlider" Minimum="0.5" Maximum="20.0" Value="3.5" ValueChanged="IspSlider_Changed"/>
+
+                                <TextBlock Text="WATERMARK &amp; TIMESTAMP" Style="{StaticResource SectionLabel}"/>
+                                <CheckBox x:Name="TimestampCheck" Content="Burn Timestamp into Captures" Checked="IspToggle_Changed" Unchecked="IspToggle_Changed"/>
+                                <TextBlock Text="Custom Label (optional)" FontSize="11.5" Foreground="{StaticResource TextSecondary}" Margin="0,6,0,3"/>
+                                <TextBox x:Name="WatermarkTextBox" TextChanged="WatermarkTextBox_TextChanged"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- TAB 4: CAPTURE & PRESETS -->
+                    <TabItem Header="Capture">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,6">
+                            <StackPanel>
+                                <TextBlock Text="STILL PHOTO FORMAT" Style="{StaticResource SectionLabel}"/>
+                                <ComboBox x:Name="StillFormatComboBox" SelectionChanged="CaptureSetting_Changed" Margin="0,0,0,6"/>
+                                <DockPanel>
+                                    <TextBlock Text="JPEG Quality" FontSize="12"/>
+                                    <TextBlock x:Name="ValJpegQ" Text="95%" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="JpegQualitySlider" Minimum="50" Maximum="100" Value="95" IsSnapToTickEnabled="True" ValueChanged="CaptureSlider_Changed"/>
+
+                                <TextBlock Text="PRO CAPTURE MODES" Style="{StaticResource SectionLabel}"/>
+                                <DockPanel Margin="0,2,0,6">
+                                    <TextBlock Text="Self-Timer (seconds)" FontSize="12"/>
+                                    <TextBlock x:Name="ValTimer" Text="3s" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="TimerSlider" Minimum="2" Maximum="10" Value="3" IsSnapToTickEnabled="True" ValueChanged="CaptureSlider_Changed"/>
+
+                                <DockPanel Margin="0,6,0,2">
+                                    <TextBlock Text="Burst Frame Count" FontSize="12"/>
+                                    <TextBlock x:Name="ValBurst" Text="5" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="BurstSlider" Minimum="3" Maximum="15" Value="5" IsSnapToTickEnabled="True" ValueChanged="CaptureSlider_Changed"/>
+
+                                <DockPanel Margin="0,6,0,2">
+                                    <TextBlock Text="Low-Light Stack Frames" FontSize="12"/>
+                                    <TextBlock x:Name="ValStack" Text="8" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="StackSlider" Minimum="3" Maximum="20" Value="8" IsSnapToTickEnabled="True" ValueChanged="CaptureSlider_Changed"/>
+
+                                <DockPanel Margin="0,6,0,2">
+                                    <TextBlock Text="Time-Lapse Interval (sec)" FontSize="12"/>
+                                    <TextBlock x:Name="ValLapse" Text="5s" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="LapseSlider" Minimum="1" Maximum="60" Value="5" IsSnapToTickEnabled="True" ValueChanged="CaptureSlider_Changed"/>
+
+                                <TextBlock Text="VIDEO RECORDING" Style="{StaticResource SectionLabel}"/>
+                                <ComboBox x:Name="VideoFormatComboBox" SelectionChanged="CaptureSetting_Changed" Margin="0,0,0,6"/>
+                                <DockPanel>
+                                    <TextBlock Text="Target FPS" FontSize="12"/>
+                                    <TextBlock x:Name="ValVideoFps" Text="30 FPS" DockPanel.Dock="Right" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource AccentCyan}"/>
+                                </DockPanel>
+                                <Slider x:Name="VideoFpsSlider" Minimum="10" Maximum="60" Value="30" IsSnapToTickEnabled="True" ValueChanged="CaptureSlider_Changed"/>
+
+                                <TextBlock Text="SAVE LOCATION" Style="{StaticResource SectionLabel}"/>
+                                <TextBox x:Name="OutputDirTextBox" IsReadOnly="True" Margin="0,0,0,6"/>
+                                <Button Content="Browse Save Folder..." Style="{StaticResource StudioButton}" Click="BrowseFolder_Click"/>
+
+                                <TextBlock Text="CUSTOM PRESETS" Style="{StaticResource SectionLabel}"/>
+                                <Grid Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="PresetNameTextBox" Grid.Column="0" Margin="0,0,6,0" ToolTip="Enter preset name"/>
+                                    <Button Content="Save" Grid.Column="1" Style="{StaticResource PrimaryButton}" Click="SavePreset_Click"/>
+                                </Grid>
+                                <DockPanel>
+                                    <ComboBox x:Name="SavedPresetsComboBox" Width="210" Margin="0,0,6,0"/>
+                                    <Button Content="Load" Style="{StaticResource StudioButton}" Click="LoadPreset_Click"/>
+                                </DockPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </TabItem>
+                </TabControl>
+            </Border>
+        </Grid>
+
+        <!-- STATUS BAR -->
+        <Border Grid.Row="2" Background="{StaticResource BgSurface}" BorderBrush="{StaticResource BorderSubtle}" BorderThickness="0,1,0,0" Padding="14,6">
+            <DockPanel>
+                <TextBlock x:Name="StatusText" Text="Ready" FontSize="11.5" Foreground="{StaticResource TextSecondary}" DockPanel.Dock="Left"/>
+                <TextBlock x:Name="TimeLapseStatusText" Text="" FontSize="11.5" Foreground="{StaticResource AccentCyan}" FontWeight="SemiBold" DockPanel.Dock="Right" Margin="12,0,0,0"/>
+                <TextBlock Text="Shortcuts: Space=Photo • R=Record • M=Mirror • G=Grid • H=Histogram • F=Focus • Z=Zebra • B=Split • F11=Fullscreen"
+                           FontSize="10.5" Foreground="#6B758A" HorizontalAlignment="Right" DockPanel.Dock="Right"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

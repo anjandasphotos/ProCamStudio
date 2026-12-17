@@ -1,0 +1,41 @@
+<Window x:Class="ProCamStudio.DiagnosticsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Hardware Capability Diagnostic Report"
+        Width="780" Height="560"
+        MinWidth="560" MinHeight="380"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource BgBase}">
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="Camera Hardware Diagnostics" FontSize="17" FontWeight="Bold"/>
+            <TextBlock Text="Exact DirectShow formats and UVC firmware controls exposed by this camera driver."
+                       Foreground="{StaticResource TextSecondary}" FontSize="12" Margin="0,3,0,0"/>
+        </StackPanel>
+
+        <TextBox x:Name="ReportTextBox"
+                 Grid.Row="1"
+                 IsReadOnly="True"
+                 FontFamily="Consolas"
+                 FontSize="12"
+                 VerticalScrollBarVisibility="Auto"
+                 HorizontalScrollBarVisibility="Auto"
+                 TextWrapping="NoWrap"
+                 Background="{StaticResource BgSurface}"
+                 BorderBrush="{StaticResource BorderSubtle}"
+                 Padding="10"/>
+
+        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <TextBlock x:Name="CopyStatusText" Text="" Foreground="{StaticResource AccentGreen}" FontSize="12" Margin="0,0,14,0"/>
+            <Button Content="Copy Report" Style="{StaticResource StudioButton}" Click="CopyButton_Click" Margin="0,0,8,0"/>
+            <Button Content="Save .TXT..." Style="{StaticResource PrimaryButton}" Click="SaveButton_Click" Margin="0,0,8,0"/>
+            <Button Content="Close" Style="{StaticResource StudioButton}" Click="CloseButton_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>
